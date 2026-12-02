@@ -83,7 +83,9 @@ export function createPlayer() {
 
 // The cascade timeline. rows: [{ name, color, type: 'level', values, onset }] or
 // [{ name, color, type: 'steps', values, marks: [{ c, label }] }]. X axis = playback time, so early cycles are visibly stretched.
-export function createTimeline(canvas, player, onScrub) {
+// opts.unit names the model's time step on the axis ('cycle' by default; a model without cycles passes its own word).
+export function createTimeline(canvas, player, onScrub, opts = {}) {
+  const unitName = opts.unit || 'cycle';
   const tx = canvas.getContext('2d'); let base = null, drag = false;
   const G = { l: 168, r: 12, t: 20, b: 4 };
   let narrow = false;
@@ -98,7 +100,7 @@ export function createTimeline(canvas, player, onScrub) {
     x.fillStyle = '#8b95b3'; x.textAlign = 'center';
     const ticks = [1, 2, 3, 4, 5, 7, 10, 15, 20, 30, 40, 50, 60, 70, 80, 90, 100, 120, 140, 160, 180, 200, 250, 300, 400, 500].filter(c => c <= N);
     let last = -99; for (const c of ticks) { const q = px(c); if (q - last < 26 * s) continue; last = q; x.fillText(String(c), q, 9 * s); x.fillStyle = 'rgba(140,160,220,0.12)'; x.fillRect(q, G.t * s, 1, H); x.fillStyle = '#8b95b3'; }
-    x.textAlign = 'left'; x.fillText('cycle', 8 * s, 9 * s);
+    x.textAlign = 'left'; x.fillText(unitName, 8 * s, 9 * s);
     rows.forEach((row, i) => {
       const y = G.t * s + i * rowH, h = rowH - 4 * s, m = row.values;
       x.fillStyle = '#c5cce2'; x.font = `${(narrow ? 10 : 11.5) * s}px "Noto Sans", sans-serif`; x.textAlign = 'left'; x.fillText(narrow && row.short ? row.short : row.name, 8 * s, y + h / 2);
@@ -107,14 +109,15 @@ export function createTimeline(canvas, player, onScrub) {
         for (let c = 1; c <= N; c++) if (m[c] > 0) { x.fillStyle = row.color; x.globalAlpha = 0.16 + 0.5 * Math.min(1, m[c]); x.fillRect(px(c - 1), y, px(c) - px(c - 1) + 1, h); }
         x.globalAlpha = 1; x.font = `${11 * s}px "JetBrains Mono", monospace`; x.textAlign = 'left';
         let lastLabel = -99;
-        for (const mk of row.marks) { const q = px(mk.c); x.fillStyle = '#fff'; x.fillRect(q, y, 1.5 * s, h); if (q - lastLabel > 13 * s) { x.fillText(mk.label, q + 3 * s, y + h / 2); lastLabel = q + x.measureText(mk.label).width; } }
+        for (const mk of row.marks) { const q = px(mk.c); x.fillStyle = '#fff'; x.fillRect(q, y, 1.5 * s, h); if (q - lastLabel > 13 * s) { const tw = x.measureText(mk.label).width, over = q + 3 * s + tw > px(N) - 2 * s;   // a label that would run off the end sits left of its mark
+          x.textAlign = over ? 'right' : 'left'; x.fillText(mk.label, over ? q - 4 * s : q + 3 * s, y + h / 2); x.textAlign = 'left'; lastLabel = q + (over ? 0 : tw); } }
       } else {
         for (let c = 1; c <= N; c++) { const a = m[c]; if (a <= 0) continue; x.fillStyle = row.color; x.globalAlpha = Math.min(1, 0.1 + a * 0.95); x.fillRect(px(c - 1), y + h * (1 - Math.min(1, a)), px(c) - px(c - 1) + 1, h * Math.min(1, a)); }
         x.globalAlpha = 1;
         if (row.onset) { const q = px(row.onset); x.fillStyle = '#fff'; x.fillRect(q - s, y - 1 * s, 2 * s, h + 2 * s); x.font = `${9.5 * s}px "JetBrains Mono", monospace`; x.textAlign = 'left'; x.fillText(narrow ? `@${row.onset}` : `active @${row.onset}`, q + 5 * s, y + h / 2); }
       }
     });
-    if (named) { const q = px(named); x.fillStyle = '#6dfc9f'; x.fillRect(q - s, G.t * s - 4 * s, 2 * s, H); x.font = `${10 * s}px "JetBrains Mono", monospace`; x.textAlign = 'right'; x.fillText(noteAtEnd || 'named', q - 5 * s, H - 8 * s); }
+    if (named) { const q = px(named); x.fillStyle = '#6dfc9f'; x.fillRect(q - s, G.t * s - 4 * s, 2 * s, H); x.font = `${10 * s}px "JetBrains Mono", monospace`; x.textAlign = 'right'; if (noteAtEnd !== false) x.fillText(noteAtEnd || 'named', q - 5 * s, H - 8 * s); }
   }
   function draw(t) {
     if (!base) return; const W = canvas.width, H = canvas.height, s = W / (canvas.clientWidth || W);

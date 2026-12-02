@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Headless smoke test of the page script: runs dist/artifact.html's module under macOS JavaScriptCore with
-stand-in (no-op) Three.js and DOM objects, then plays every word through every frame and every variant, lesion,
-criterion and parsing-speed setting. Catches runtime errors in the app logic (not rendering).   python3 tools/../tests/smoke_page.py"""
+stand-in (no-op) Three.js and DOM objects, then plays many strings through every stage, both tasks and the model's settings. Catches runtime errors in the app logic (not rendering).   python3 tools/../tests/smoke_page.py"""
 import json, pathlib, re, subprocess, sys, tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -43,36 +42,41 @@ globalThis.performance = { now: () => Date.now() };
 """ + "\n".join(f"const {n} = mk('{n}');" for n in names)
 
 test = r"""
-const words = ['pint', 'bead', 'match', 'sloiched', 'trane', 'a', 'qqqq', 'robot', 'scklyb', 'thought'];
+// SM89-specific part: strings, settings and selections to walk through (the harness above is shared).
+const words = ['pint', 'make', 'mave', 'spook', 'aisle', 'lead', 'a', 'zzxq', 'strengthsss', 'the', 'brooch'];
 let frames = 0;
-const settings = [ {}, { variant: 'parallel' }, { variant: 'feedforward' }, { variant: 'lexical' }, { variant: 'nonlexical' }, { criterion: 0.5 }, { parseInterval: 17 }, { lesion: 'surfaceMP' }, { lesion: 'phonLB', criterion: 0.73 } ];
-const units = [{ type: 'orth', id: 100 }, { type: 'phon', id: 100 }, { type: 'letter', p: 0, id: 15 }, { type: 'phoneme', p: 3, id: 11 }, { type: 'tla', s: 3, id: 11 }];
-const base = { variant: 'normal', lesion: 'none', criterion: 0.67, parseInterval: 15 };
+const settings = [ {}, { hidden: 100 }, { epoch: 0 }, { epoch: 10 }, { hidden: 100, epoch: 10 }, { criterion: 30 }, { off: [3, 17, 150] }, { hidden: 100, off: [99] } ];
+const units = [{ type: 'orthIn', id: 12 }, { type: 'orthOut', id: 399 }, { type: 'hid', id: 57 }, { type: 'phon', id: 459 }, { type: 'hid', id: 199 }];
+const comps = ['print', 'orth', 'hid', 'phon', 'speech', 'decide', 'artic', 'sem', 'ctx', null];
 for (const s of settings) {
-  Object.assign(state.cfg, base, s); syncControls();
-  for (const w of words) {
-    simulate(w);
+  Object.assign(state.cfg, { hidden: 200, epoch: 250, criterion: null, off: [] }, s);
+  if (s.hidden === 100 && s.epoch == null) state.cfg.epoch = 500;
+  syncControls();
+  for (const task of ['name', 'decide']) for (const w of words) {
+    if (!simulate(w, task)) throw new Error('did not run: ' + w);
+    if (state.N !== 6 || state.events.length !== 6) throw new Error('expected six stages for ' + w);
     let i = 0;
-    for (let t = 0; t <= state.N; t += Math.max(1, state.N / 10) + 0.37) {
-      state.sel = { component: ['let', 'orth', 'phon', 'gbuf', 'tla', 'phm', null][i % 7], unit: i % 3 === 0 ? units[i % 5] : null }; lastLive = -1e9; i++;
-      player.t = t; renderAt(t, t, 0.016); frames++;
+    for (let t = 0; t <= state.N; t += 0.37) {
+      const u = units[i % 5];
+      state.sel = { component: comps[i % comps.length], unit: i % 3 === 0 && (u.type !== 'hid' || u.id < state.res.H) ? u : null }; if (state.sel.unit) state.sel.component = componentOf(state.sel.unit); i++;
+      renderInspector(); player.t = t; renderAt(t, t, 0.016); frames++;
       const sec = player.secOf(t), back = player.cycleOf(sec); if (Math.abs(back - Math.min(t, state.N)) > 1e-3) throw new Error('time warp not invertible at ' + t + ' → ' + back);
-      for (const u of units) inputsOf(u, Math.floor(t));
     }
+    state.sel = { component: null, unit: null }; renderInspector();
     player.guided = true; player.restart(); player.setPlaying(true); for (let j = 0; j < 40; j++) { player.advance(0.3); if (!player.playing) player.setPlaying(true); } player.guided = false; player.setPlaying(false);
-    player.t = state.N; renderAt(state.N, 1, 0.016);
+    player.t = state.N; renderAt(state.N, 1, 0.016); drawLearn(); drawTypeChart();
   }
 }
-Object.assign(state.cfg, base); syncControls();
-for (const w of ['pint', 'bead', 'match', 'sloiched', 'trane', 'robot']) {
-  simulate(w); print('--- ' + w + ': ' + document.getElementById('stimLine').innerHTML.replace(/<[^>]+>/g, ''));
-  print('    candidates ' + state.run.cands.orth.map(i => model.orthWords[i]).join(', ') + ' | ' + state.run.cands.phon.map(i => model.phonForms[i]).join(', ') + '   onsets ' + JSON.stringify(state.run.onsets));
-  for (const e of state.events) if (e.key) print('  ' + e.t + ' [' + e.kind + '] ' + e.text);
-  for (const n of state.run.notices) print('  notice@' + n.t + '  ' + n.text);
+Object.assign(state.cfg, { hidden: 200, epoch: 250, criterion: null, off: [] }); syncControls();
+for (const [w] of EXAMPLES) for (const task of ['name', 'decide']) {
+  simulate(w, task); print('--- ' + w + ' (' + task + '): ' + stimLine().replace(/<[^>]+>/g, ''));
+  if (task === 'name') for (const e of state.events) print('  ' + e.t + ' [' + e.kind + '] ' + e.text); else print('  6 ' + state.events[5].text);
 }
+simulate('pint', 'name'); for (const ep of model.epochs(200)) { state.cfg.epoch = ep; simulate('pint', 'name'); print('pint @' + ep + ': ' + stimLine().replace(/<[^>]+>/g, '')); }
+state.cfg.epoch = 250;
 // key-press mode: every step size must walk forward to the end and back to the start
 simulate('pint');
-for (const size of ['key', '1', '5', '10', 'unit']) {
+for (const size of ['key', '1', '2']) {
   player.mode = 'step'; player.stepSize = size; player.t = 0; player.stepAnim = null;
   const seen = [0]; let guard = 0;
   while (player.t < state.N && guard++ < 400) { const to = player.stepTarget(1); if (!(to > player.t)) throw new Error('step ' + size + ' does not advance from ' + player.t); player.t = to; seen.push(to); }
@@ -80,23 +84,23 @@ for (const size of ['key', '1', '5', '10', 'unit']) {
   guard = 0; while (player.t > 0 && guard++ < 400) { const to = player.stepTarget(-1); if (!(to < player.t)) throw new Error('step back ' + size + ' stuck at ' + player.t); player.t = to; }
   print('step by ' + size + ': ' + seen.join(' → '));
 }
-// rapid presses: ten quick taps must move the goal ten steps, without waiting for any animation
+// rapid presses: quick taps must move the goal one stage each, without waiting for any animation
 player.mode = 'step'; player.stepSize = '1'; player.t = 0; player.stepAnim = null;
-for (let i = 0; i < 10; i++) stepNext(1);
-if (!player.stepAnim || player.stepAnim.to !== 10) throw new Error('ten rapid presses reached ' + (player.stepAnim ? player.stepAnim.to : player.t) + ', not 10');
-for (let i = 0; i < 4; i++) stepNext(-1);
-if (player.stepAnim.to !== 6) throw new Error('rapid back presses reached ' + player.stepAnim.to + ', not 6');
+for (let i = 0; i < 5; i++) stepNext(1);
+if (!player.stepAnim || player.stepAnim.to !== 5) throw new Error('five rapid presses reached ' + (player.stepAnim ? player.stepAnim.to : player.t) + ', not 5');
+for (let i = 0; i < 3; i++) stepNext(-1);
+if (player.stepAnim.to !== 2) throw new Error('rapid back presses reached ' + player.stepAnim.to + ', not 2');
 for (let i = 0; i < 400 && player.stepAnim; i++) player.advance(1 / 60);
-if (player.stepAnim || player.t !== 6) throw new Error('chase did not settle on 6: ' + player.t);
+if (player.stepAnim || player.t !== 2) throw new Error('chase did not settle on 2: ' + player.t);
 player.mode = 'play'; player.t = 0; player.stepAnim = null;
-for (let i = 0; i < 7; i++) player.stepTo(Math.floor(player.stepBase() + 1e-6) + 1);
-if (player.stepAnim.to !== 7) throw new Error('play-mode arrow presses reached ' + player.stepAnim.to + ', not 7');
+for (let i = 0; i < 4; i++) player.stepTo(Math.floor(player.stepBase() + 1e-6) + 1);
+if (player.stepAnim.to !== 4) throw new Error('play-mode arrow presses reached ' + player.stepAnim.to + ', not 4');
 player.stepAnim = null;
 // reaching the end stops; only a fresh press wraps
 player.mode = 'step'; player.t = state.N; if (player.stepNext(1, false) !== false || player.t !== state.N) throw new Error('held key wrapped at the end'); if (player.stepNext(1, true) !== true || player.t !== 0) throw new Error('fresh press did not wrap');
 print('rapid key presses: OK');
 player.mode = 'play';
-print('SMOKE OK: ' + frames + ' frames across ' + settings.length + ' settings × ' + words.length + ' strings');
+print('SMOKE OK: ' + frames + ' frames across ' + settings.length + ' settings × 2 tasks × ' + words.length + ' strings');
 """
 
 with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False) as f:

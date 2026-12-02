@@ -246,7 +246,7 @@ export class SM89 {
   candidatesFor(str) {
     const [so, sb] = splitSpelling(str), top = (m, n) => m ? [...m.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, n) : [];
     const spellOut = t => { let r = ''; for (const ch of t) r += LETTER_SOUND[ch] || ''; return r; };
-    let onsets = top(this.onsetMap.get(so), 3).map(([p]) => p); if (!onsets.length) onsets = [spellOut(so)];
+    let onsets = top(this.onsetMap.get(so), 3); onsets = onsets.filter(([, e]) => e.n >= 0.15 * onsets[0][1].n).map(([p]) => p); if (!onsets.length) onsets = [spellOut(so)];
     const out = [], seen = new Set(), push = (p, like, how) => { if (!p || seen.has(p)) return; seen.add(p); out.push({ p, like, how }); };
     const bodies = top(this.bodyMap.get(sb), 8);
     for (const [pr, e] of bodies) for (const po of onsets) push(po + pr, e.words.filter(w => w !== str).slice(0, 3), 'body');
@@ -287,7 +287,7 @@ export class SM89 {
     for (const s of seeds) { const c = note(s.p, s.how, s.like); if (s.keep) { c.p = s.p; c.src = s.how; } if (!cur || c.err < cur.err) cur = c; }
     const around = (p, src) => {
       let best = null; const consider = q => { if (!q) return; const c = note(q, src); if (!best || c.err < best.err) best = c; };
-      for (let i = 0; i < p.length; i++) { for (const r of this.reps) if (this.classOf[r] !== this.classOf[p[i]]) consider(p.slice(0, i) + r + p.slice(i + 1)); if (p.length > 1) consider(p.slice(0, i) + p.slice(i + 1)); }
+      for (let i = 0; i < p.length; i++) { for (const r of this.reps) if (this.classOf[r] !== this.classOf[p[i]]) consider(p.slice(0, i) + r + p.slice(i + 1)); if (p.length > 2) consider(p.slice(0, i) + p.slice(i + 1)); }
       if (p.length < 12) for (let i = 0; i <= p.length; i++) for (const r of this.reps) consider(p.slice(0, i) + r + p.slice(i));
       return best;
     };
@@ -313,6 +313,8 @@ export class SM89 {
 
     // 1. the letter string switches on orthographic units (pp. 528–529)
     const enc = res.enc = this.encodeOrth(str);
+    const known = res.known = this.bySpelling.get(str) || [];
+    if (known.length) { enc.nUnsure = 0; enc.unsure.fill(0); }      // a trained word's pattern was checked against the authors' own
     if (enc.nUnsure) notes.push({ kind: 'coding', text: `${enc.nUnsure} of the 400 orthographic units could not be settled for this string: the authors' letter tables are recovered from their training patterns, and ${enc.nUnsure === 1 ? 'this unit depends' : 'these units depend'} on entries that the training words never tested.` });
     // 2–3. one sweep: hidden units, then phonological units and the fed-back orthographic pattern (p. 527)
     const fw = forward(net, enc.idx, null, off.length ? off : null);
@@ -321,7 +323,6 @@ export class SM89 {
 
     // 4. scores
     res.orthError = errorScore(fw.orth, enc.bits);
-    const known = res.known = this.bySpelling.get(str) || [];
     res.neighbours = this.neighbours(str);
     res.listType = null; for (const [k, v] of Object.entries(this.lists)) if (v.some(x => x[0] === str)) { res.listType = k; break; }
     const seeds = [];
@@ -339,6 +340,7 @@ export class SM89 {
     res.nScored = dec.ranked.length;
     res.phonError = (res.target || res.best).err;                                   // the paper's phonological error score (p. 529)
     res.said = res.best.p;
+    if (res.best.p.length < 2 || res.best.err > 16) notes.push({ kind: 'fit', text: `No pronunciation fits the output well (the best error score is ${res.best.err.toFixed(1)}; trained words average about 5). The paper reads a high error score as a slow, error-prone response (p. 529); it has no way to say what would actually be spoken (p. 561).` });
     res.latency = PARAMS.latencySlope * res.phonError + PARAMS.latencyBase;         // p. 532
     // lexical decision: the orthographic error score against a criterion (pp. 529, 549–552)
     const st = (this.stats[H] || {})[epoch];

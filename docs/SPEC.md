@@ -23,8 +23,8 @@ names another source. "R&M" is Rumelhart & McClelland (1986), *On learning the p
 | Data source | The authors' own files, from David Plaut's archive of the PMSP96 networks: the word list with pronunciations and presentation probabilities, and every word already coded in SM89's 400 + 460 units. |
 | Trained weights | Trained here with the paper's procedure (the authors' weights were never released). Labelled in the app. |
 | Example chips | Regular, exception, regular inconsistent, low- and high-frequency pairs, a homograph, nonwords made from regular and from exception words, a strange word, and words this network gets wrong. Checked with the engine (§ Example chips). |
-| New hues, channels, names | Blue `#5c7cfa` for the "Orthography → phonology pathway" (asked of the user, U1). New channel: an outline on a unit marks the pattern the output is compared with. Names: Orthographic units, Hidden units, Phonological units (the paper's terms), Semantic system (series name; the paper says "meaning"), Context, Speech, Decision. |
-| Project | Folder `Comps/Comps/sm89-visualizer`; repository `sm89-lab` (U2); preview port 8767; debug handle `__sm89`. |
+| New hues, channels, names | Blue `#5c7cfa` for the "Orthography → phonology pathway" (chosen by the user, U1). New channel: an outline on a unit marks the pattern the output is compared with. Names: Orthographic units, Hidden units, Phonological units (the paper's terms), Semantic system (series name; the paper says "meaning"), Context, Speech, Decision. |
+| Project | Folder `Comps/Comps/sm89-visualizer`; repository `sm89-reading-lab` (U2); preview port 8767; debug handle `__sm89`. |
 
 ## 1. Classification
 
@@ -133,6 +133,16 @@ presentation the weights change. 250 epochs.
 The fed-back spelling pattern is shown inside the Orthographic units box (the feedback returns to those same
 units, p. 527), in a second panel beside the pattern the letters switched on (D15).
 
+Drawing choices fixed while checking the page at 1440 × 900:
+
+- The strongest learned connections on a run are thin lines between the boxes: white excites, violet inhibits,
+  thicker is stronger. The pathway's blue and the series' violet are too close to tell apart on a thin line, so an
+  exciting connection is white rather than the pathway's own colour.
+- The pathway's label sits on two lines under its boxes (its name is as wide as the frame); the shared-input label
+  sits on the frame's top edge, because the connections leave from the bottom.
+- A unit's lit outline marks the pattern it is compared with: in the hidden units, the units that were strongly
+  active for the string run just before; in the phonological units, the trained (or best-fitting) pronunciation.
+
 ## 10. Theory versus implementation
 
 | In the theory | In the simulation | Authors' reason | Page |
@@ -192,3 +202,5 @@ units, p. 527), in a second panel beside the pattern the letters switched on (D1
 | Date | Decision |
 |---|---|
 | 2026-12-02 | Build SM89 before PMSP96. |
+| 2026-12-02 | U1. The orthography → phonology pathway (hidden units, phonological units) is blue `#5c7cfa` and is called "Orthography → phonology pathway". The orthographic units are the shared input (cyan). |
+| 2026-12-02 | U2. Public repository name: `sm89-reading-lab` (https://shyawn9.github.io/sm89-reading-lab/). |
